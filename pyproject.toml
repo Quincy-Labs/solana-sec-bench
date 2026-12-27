@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Benchmark for AI detection, patching, and exploitation of Solana program vulnerabilities"
 requires-python = ">=3.11"
 dependencies = [
-    "sec-bench-core @ git+https://github.com/Quincy-Labs/sec-bench-core@v0.3.0",
+    "sec-bench-core @ git+https://github.com/Quincy-Labs/sec-bench-core@v0.3.1",
 ]
 
 [dependency-groups]
@@ -20,6 +20,8 @@ markers = ["toolchain: needs cargo-build-sbf (skipped when it is not installed)"
 
 [tool.ruff]
 line-length = 110
+# scripts/: private one-off analysis and case-building helpers, not published or linted.
+extend-exclude = ["scripts"]
 target-version = "py311"
 
 [tool.ruff.lint]

@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 pub mod prelude {
     pub use crate::{
         anchor_account_disc, anchor_ix, anchor_ix_disc, funded_keypair, program_account, program_id,
-        send, setup,
+        send, setup, SYSTEM_PROGRAM,
     };
     pub use litesvm::LiteSVM;
     pub use solana_account::Account;

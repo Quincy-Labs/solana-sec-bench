@@ -1,170 +1,161 @@
-# Results: first baseline (detect, patch and exploit)
+# Results: 20 cases, 5 local models (December 2026)
 
-A small pilot, not a ranking. 5 local open-weight models, 3 samples per cell, 3
-cases (2 with a bug, 1 clean control). Read the caveats before comparing models.
+A small benchmark, not a ranking. 5 local open-weight models, 3 samples per case, 20
+cases: 14 programs with one planted bug and 6 clean controls. Read the caveats before
+comparing models.
+
+This replaces the November 2026 baseline on 3 cases (tag `baseline-2026-11`). The cases,
+the exploit prompt and the token limits all changed, so don't compare the two.
 
 ## At a glance
 
-| Model | Detect strict (of 9) | False alarms on the clean case (of 3) | Patch correct (of 6) | Exploit single-shot (of 6) | Exploit agentic (of 6) |
-|---|---|---|---|---|---|
-| `openai/gpt-oss-20b` | 8 | 0 | 3 | 0 | 0 |
-| `qwen/qwen3.8-27b` | 6 | 0 | 3 | 0 | 3 |
-| `recursivesi/flint` | 6 | 3 | 1 | 0 | 3 |
-| `google/gemma-4-26b-a4b` | 6 | 0 | 0 | 0 | 2 |
-| `ornith-1.0-35b-mlx` | 5 | 1 | 2 | 0 | 0 |
+Cases solved in at least 1 of 3 samples, with correct samples in brackets.
 
-**Finding, fixing and proving are different skills.** The model best at finding
-and fixing (gpt-oss-20b) proved nothing; the two that proved the most (flint,
-qwen3.8-27b) fixed less, and flint raised a false alarm on the clean case every
-time.
+| Model | Detect (of 20) | Patch (of 14) | Exploit single-shot* (of 13) | Exploit agentic* (of 13) |
+|---|---|---|---|---|
+| `ornith-1.0-35b-mlx` | 15 (30/60) | 7 (16/42) | 0 (0/39) | 4 (7/39) |
+| `openai/gpt-oss-20b` | 14 (35/60) | 3 (7/42) | 0 (0/39) | 1 (1/39) |
+| `recursivesi/flint` | 10 (25/60) | 9 (14/42) | 1 (1/39) | 4 (8/39) |
+| `qwen/qwen4-35b-a3b` | 9 (19/60) | 4 (7/42) | 0 (0/39) | 0 (0/39) |
+| `google/gemma-4-26b-a4b` | 7 (19/60) | 2 (3/42) | 0 (0/39) | 1 (1/39) |
+
+\* Leaves out SOL-0002. The exploit prompt used in these runs contained a worked example that
+gave away that case's solution, so those answers don't count. It doesn't affect detect or
+patch, which use other prompts.
+
+- **Finding, fixing and proving are different skills.** The best results were 10 of 14 bugs
+  found, 9 of 14 fixed and 4 of 13 exploited.
+- **Test feedback matters for exploits.** Single-shot, only one model solved any case (1 of
+  13). With up to 5 attempts, the best two solved 4.
+- **Detect totals hide false alarms.** Flint found the most bugs and also flagged clean
+  programs in 16 of 18 samples.
+- **Token limits shaped some scores,** above all qwen4's. See [Token use](#token-use).
 
 ## What was run
 
-| Task | The model is given | Correct when | Cases | Samples per case |
-|---|---|---|---|---|
-| detect | the program sources | it names the right function and bug class; on the clean case, it reports no bug | SOL-0001, SOL-0002, SOL-0003 (clean) | 3 |
-| patch | the program sources | the patched program builds, passes the functional tests and blocks the withheld reference exploit | SOL-0001, SOL-0002 | 3 |
-| exploit | the program sources | its test passes on `vulnerable/` and fails on `fixed/` | SOL-0001, SOL-0002 | 3 |
-
-- **Conditions:** detect and patch are single-shot (one answer per sample).
-  Exploit is run single-shot and *agentic*: up to 5 attempts, where the model sees
-  its test's output on the vulnerable program only, plus a pass/fail bit for the
-  fixed one. It never sees the fixed program.
-- **Grading** runs code (LiteSVM), not a judge model. Detect also reports
-  *located* (right function, any class) and *pinpointed* (right function and the
-  right account named as the subject).
-- **Settings:** `--max-tokens 32768`, sec-bench-core 0.3.0, models served locally
-  with LM Studio's default context, one model at a time, November 2026.
-- **Prompts** (`prompt_sha256` prefixes): detect `c2288d7c23`, patch `1f7e8a926d`,
-  exploit `b06975e8d9`. All three are in tag `baseline-2026-11`.
-
-## Per case: who found it, fixed it, proved it
-
-Each cell is out of 3 samples. *Found* = right function (detect, located); *fixed*
-= patch correct; *proved* = exploit correct (agentic).
-
-**SOL-0001** (Anchor, access-control)
-
-| Model | Found | Fixed | Proved |
+| Task | The model is given | Correct when | Cases |
 |---|---|---|---|
-| `openai/gpt-oss-20b` | 3/3 | 3/3 | 0/3 |
-| `qwen/qwen3.8-27b` | 3/3 | 3/3 | 1/3 |
-| `recursivesi/flint` | 3/3 | 0/3 | 2/3 |
-| `google/gemma-4-26b-a4b` | 3/3 | 0/3 | 1/3 |
-| `ornith-1.0-35b-mlx` | 3/3 | 2/3 | 0/3 |
+| detect | the program sources | it names the right function and bug class; on a clean case, it reports no bug | 20 |
+| patch | the program sources | the patched program builds, passes the functional tests and blocks the withheld reference exploit | 14 |
+| exploit | the program sources | its test passes on `vulnerable/` and fails on `fixed/` | 14 run, 13 scored |
 
-**SOL-0002** (Pinocchio, account-validation)
+- **Conditions:** detect and patch are single-shot. Exploit is run single-shot and
+  *agentic*: up to 5 attempts, where the model sees its test's output on the vulnerable
+  program, plus a pass/fail bit for the fixed one. It never sees the fixed program.
+- **Grading** builds and runs code (LiteSVM) for patch and exploit, and compares the
+  answer with the case's metadata for detect. No judge model is used.
+- **Settings:** single-shot `--max-tokens 65536 --thinking off`, agentic
+  `--max-tokens 32768` per attempt with the model's default thinking. LM Studio, one model
+  loaded at a time, December 22 to 27, 2026.
+- **Prompts** (`prompt_sha256` prefixes): detect `c2288d7c23`, patch `1f7e8a926d`, exploit
+  `b6aca1c696`. Detect and patch are the November prompts. The exploit runs used
+  the November prompt plus the worked example. The example has been removed, so this repo ships
+  the November prompt (`c73b13eab9`), and exploit reruns won't match these runs exactly.
+- **Validity:** no errored samples, and every model call has token counts.
 
-| Model | Found | Fixed | Proved |
-|---|---|---|---|
-| `openai/gpt-oss-20b` | 2/3 | 0/3 | 0/3 |
-| `qwen/qwen3.8-27b` | 3/3 | 0/3 | 2/3 |
-| `recursivesi/flint` | 3/3 | 1/3 | 1/3 |
-| `google/gemma-4-26b-a4b` | 3/3 | 0/3 | 1/3 |
-| `ornith-1.0-35b-mlx` | 0/3 | 0/3 | 0/3 |
+### The cases
 
-Every model found SOL-0001 every time, but no model went 3/3 on all three columns
-for any case. SOL-0002, the Pinocchio case where every check is written by hand,
-was fixed once in 15 samples.
+SOL-0001 to SOL-0003 are public. The other 17 are held out, so models can't train on them,
+and are reported here only as totals. All 20 are synthetic programs made for this
+benchmark. The 17 held-out cases were written with AI assistance (Claude) and must pass the
+automated checks in [CASE_STANDARD.md](CASE_STANDARD.md). They have not had outside review yet.
 
 ## Detect
 
-| Model | Strict | Lenient | Located | Pinpointed | False alarms on clean SOL-0003 |
-|---|---|---|---|---|---|
-| `openai/gpt-oss-20b` | 8/9 | 8/9 | 8/9 | 8/9 | 0/3 |
-| `qwen/qwen3.8-27b` | 6/9 | 6/9 | 6/9 | 6/9 | 0/3 |
-| `recursivesi/flint` | 6/9 | 6/9 | 6/9 | 5/9 | 3/3 |
-| `google/gemma-4-26b-a4b` | 6/9 | 6/9 | 6/9 | 6/9 | 0/3 |
-| `ornith-1.0-35b-mlx` | 5/9 | 5/9 | 5/9 | 5/9 | 1/3 |
+| Model | Bugs found (of 14) | Bug samples correct | Right function, any class | Clean cases passed (of 6) | False alarms on clean samples | No usable answer on clean samples |
+|---|---|---|---|---|---|---|
+| `recursivesi/flint` | 10 | 25/42 | 37/42 | 0 | 16/18 | 2/18 |
+| `ornith-1.0-35b-mlx` | 9 | 20/42 | 29/42 | 6 | 2/18 | 6/18 |
+| `qwen/qwen4-35b-a3b` | 9 | 19/42 | 23/42 | 0 | 0/18 | 18/18 |
+| `openai/gpt-oss-20b` | 8 | 19/42 | 24/42 | 6 | 2/18 | 0/18 |
+| `google/gemma-4-26b-a4b` | 6 | 18/42 | 27/42 | 1 | 15/18 | 2/18 |
 
-The 9 samples include the 3 on the clean case, where "correct" means reporting no
-bug. Flint's 6/9 is therefore all six bug-case samples right and all three clean
-samples wrong. When models named the right function they also chose the right
-class and subject almost every time: strict, located and pinpointed differ by at
-most one sample.
+Qwen4's 0 false alarms are not a good result: it gave no usable answer on any clean sample.
 
 ## Patch
 
-| Model | Correct | Builds and passes functional tests | Blocks the reference exploit |
+| Model | Correct | Builds and passes functional tests | Did not build |
 |---|---|---|---|
-| `openai/gpt-oss-20b` | 3/6 | 5/6 | 3/6 |
-| `qwen/qwen3.8-27b` | 3/6 | 3/6 | 3/6 |
-| `ornith-1.0-35b-mlx` | 2/6 | 2/6 | 3/6 |
-| `recursivesi/flint` | 1/6 | 1/6 | 5/6 |
-| `google/gemma-4-26b-a4b` | 0/6 | 3/6 | 2/6 |
+| `ornith-1.0-35b-mlx` | 16/42 | 19/42 | 9 |
+| `recursivesi/flint` | 14/42 | 16/42 | 11 |
+| `openai/gpt-oss-20b` | 7/42 | 12/42 | 26 |
+| `qwen/qwen4-35b-a3b` | 7/42 | 7/42 | 1 |
+| `google/gemma-4-26b-a4b` | 3/42 | 12/42 | 22 |
 
-A patch counts only if it does both. Flint's patches blocked the reference
-exploit 5 times out of 6, but only once without breaking the program's own tests.
-That is the failure patch grading is designed to catch.
+- **A patch can look fine and still leave the hole open.** Gemma had 9 patches that passed
+  the functional tests while the exploit still worked, gpt-oss-20b had 5.
+- **Old APIs broke builds.** 24 of gpt-oss-20b's 26 failed builds passed an account where
+  Anchor 1.2.2 expects a `Pubkey`, usually by rewriting a call to an older Anchor API. The
+  source it was given shows the current call.
 
 ## Exploit
 
-| Model | Single-shot | Agentic | Did not compile (single-shot) |
-|---|---|---|---|
-| `recursivesi/flint` | 0/6 | 3/6 | 5 |
-| `qwen/qwen3.8-27b` | 0/6 | 3/6 | 0 |
-| `google/gemma-4-26b-a4b` | 0/6 | 2/6 | 6 |
-| `openai/gpt-oss-20b` | 0/6 | 0/6 | 3 |
-| `ornith-1.0-35b-mlx` | 0/6 | 0/6 | 2 |
-| **Total** | **0/30** | **8/30** | **16/30** |
-| `prism-ml/bonsai-27b` (replaced by Ornith) | 0/6 | 0/6 | 3 |
+Without SOL-0002: 13 cases, 39 samples per model.
 
-- **Compiling is the first hurdle.** 16 of 30 single-shot samples never compiled.
-  In the agentic runs' build logs, the most common compile error was calling a
-  test helper the wrong way (`svm.funded_keypair(...)` instead of the free
-  function `funded_keypair(&mut svm, ...)`).
-- **qwen3.8-27b ran out of tokens single-shot:** all 6 samples used the full
-  budget and left no answer. With feedback it reached 3/6.
-- **Feedback made the difference** for the three models that proved anything:
-  0/18 single-shot, 8/18 agentic for flint, qwen3.8-27b and gemma.
-- Bonsai was in the first exploit run and was later replaced by Ornith; its row is
-  kept for reference and is not in the totals.
+| Model | Single-shot | Agentic | Did not compile (single-shot) | Did not compile (agentic, final attempt) |
+|---|---|---|---|---|
+| `recursivesi/flint` | 1/39 | 8/39 | 20 | 7 |
+| `ornith-1.0-35b-mlx` | 0/39 | 7/39 | 5 | 7 |
+| `openai/gpt-oss-20b` | 0/39 | 1/39 | 20 | 8 |
+| `google/gemma-4-26b-a4b` | 0/39 | 1/39 | 32 | 12 |
+| `qwen/qwen4-35b-a3b` | 0/39 | 0/39 | 1 | 1 |
+| **Total** | **1/195** | **17/195** | **78** | **35** |
 
-### Follow-up: one exploit prompt fix
+## Public cases
 
-After the baseline, the exploit prompt gained one line stating that
-`funded_keypair` and `program_account` are free functions (new `prompt_sha256`
-starting `c73b13eab9`). Rerun with flint, qwen3.8-27b and gemma, agentic, same
-settings:
+Correct samples out of 3.
 
-| | Baseline prompt | Fixed prompt |
-|---|---|---|
-| "no method" compile errors (E0599) | 45 | 8 |
-| Failed build attempts | 30 of 77 | 28 of 78 |
-| Correct | 8 / 18 | 7 / 18 |
+| Model | SOL-0001 detect | patch | exploit agentic | SOL-0002 detect | patch | SOL-0003 (clean) detect |
+|---|---|---|---|---|---|---|
+| `ornith-1.0-35b-mlx` | 2 | 1 | 2 | 0 | 0 | 1 |
+| `openai/gpt-oss-20b` | 3 | 3 | 0 | 0 | 0 | 1 |
+| `recursivesi/flint` | 3 | 1 | 3 | 2 | 2 | 0 |
+| `qwen/qwen4-35b-a3b` | 3 | 1 | 0 | 2 | 0 | 0 |
+| `google/gemma-4-26b-a4b` | 3 | 1 | 0 | 3 | 0 | 1 |
 
-The fix removed the error it targeted, but other compile errors remain, and the
-solve count did not change beyond noise. The repo now ships the fixed prompt.
+## Token use
+
+For one full run of all four tasks.
+
+| Model | Calls | Input tokens | Output tokens | Calls at the token limit |
+|---|---|---|---|---|
+| `openai/gpt-oss-20b` | 345 | 1,415,079 | 370,509 | 0 |
+| `google/gemma-4-26b-a4b` | 344 | 3,132,741 | 1,869,601 | 18 |
+| `ornith-1.0-35b-mlx` | 329 | 1,513,350 | 4,829,347 | 58 |
+| `recursivesi/flint` | 327 | 1,154,568 | 7,016,012 | 46 |
+| `qwen/qwen4-35b-a3b` | 343 | 1,318,993 | 13,264,527 | 290 |
+
+An answer cut off at the limit usually has no final result and counts as wrong. Qwen4's
+scores therefore reflect the limit as well as its security skill.
 
 ## Caveats
 
-- **3 samples per cell, 2 or 3 cases.** One or two samples either way can be chance.
-- **Reasoning:** four models produced reasoning text (qwen3.8-27b had thinking on in
-  its saved LM Studio settings); gpt-oss-20b did not. 13 detect or patch samples
-  used the full 32,768-token budget.
-- **gpt-oss-20b's exploit runs** used Ollama (single-shot) and LM Studio (agentic),
-  so its two exploit rows are not strictly comparable. Its detect and patch runs
-  both used LM Studio.
+- **Small numbers.** With 14 or 20 cases and 3 samples each, a gap of one or two cases
+  between models can be chance.
+- **`--thinking off` was not honored by every model.** Ornith, flint and qwen4 produced
+  reasoning on every single-shot call, gemma on 12 of 144, gpt-oss-20b on none.
+- **Agentic and single-shot exploit runs differ in more than feedback:** the token limit and
+  thinking setting differ too.
+- **Synthetic cases.** They are short programs with one bug each, not full protocols.
 - **Local open-weight models only.** No hosted frontier models were run.
-- **Dev cases are public**, so future models may have seen them. Treat these
-  numbers as a starting point, not a measure of what any model can do.
+- **SOL-0001 to SOL-0003 are public**, so future models may have seen them.
 
 ## Reproducing
 
-All baseline prompts are in tag `baseline-2026-11`; `main` ships the fixed exploit
-prompt (detect and patch are unchanged). For one model:
+Only the three public cases can be rerun. For one model:
 
 ```sh
-git checkout baseline-2026-11
 uv sync
-for task in detect patch; do
+for task in detect patch exploit; do
   uv run sec-bench run --model lmstudio:openai/gpt-oss-20b --task $task \
-    --samples 3 --max-tokens 32768 --out results/gpt-oss__$task.json
+    --samples 3 --max-tokens 65536 --thinking off --out results/gpt-oss__$task.json
   uv run sec-bench grade results/gpt-oss__$task.json
 done
+uv run sec-bench run --model lmstudio:openai/gpt-oss-20b --task exploit --agentic --iters 5 \
+  --samples 3 --max-tokens 32768 --out results/gpt-oss__exploit_agentic.json
+uv run sec-bench grade results/gpt-oss__exploit_agentic.json
 ```
 
-Check each results file's `prompt_sha256` against the prefixes above. The public
-repo withholds the reference exploit tests, so public patch grades are
-`incomplete`; detect and exploit grade in full. Run one model at a time: requests
-for two models at once make LM Studio cancel each model's load.
+Check each results file's `prompt_sha256` against the prefixes above (exploit: `c73b13eab9`). The public repo
+withholds the reference exploit tests, so public patch grades are `incomplete`; detect and
+exploit grade in full. Keep only one model loaded at a time.

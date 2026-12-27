@@ -46,9 +46,14 @@ uv run sec-bench leaderboard
 | SOL-0002 | Pinocchio | account-validation | Fee vault |
 | SOL-0003 | Anchor | none (clean) | Loyalty points registry |
 
+The benchmark has 20 cases. These three are public, and the other 17 are held out so
+models can't train on them. Scores on all 20 are in [docs/RESULTS.md](docs/RESULTS.md).
+
 In the public release, reference exploit tests are withheld: `tests/exploit/`
 is empty there, so `check-case` reports "exploit check not run" and patch
 grades are `incomplete`. Detect and exploit grading work in full.
+
+Every case must meet [docs/CASE_STANDARD.md](docs/CASE_STANDARD.md) before it goes in `cases/`.
 
 ### Case layout
 
