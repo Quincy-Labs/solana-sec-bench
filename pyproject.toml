@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Benchmark for AI detection, patching, and exploitation of Solana program vulnerabilities"
 requires-python = ">=3.11"
 dependencies = [
-    "sec-bench-core @ git+https://github.com/Quincy-Labs/sec-bench-core@v0.3.1",
+    "sec-bench-core @ git+https://github.com/Quincy-Labs/sec-bench-core@v0.4.0",
 ]
 
 [dependency-groups]

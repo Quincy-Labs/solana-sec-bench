@@ -5,3 +5,4 @@ __pycache__/
 target/
 results/*.json
 .env
+private_logs/

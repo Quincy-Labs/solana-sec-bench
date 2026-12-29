@@ -34,6 +34,7 @@ from sec_bench_core.chain import TestResult
 from sec_bench_core.classes import class_guide
 
 from . import taxonomy
+from .stages import exploit_stage
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNNER = ROOT / "runner"
@@ -192,6 +193,26 @@ def _tail(*parts: str, n: int = 8000) -> str:
     return "".join(parts)[-n:]
 
 
+class BuildLog(str):
+    """A shortened build log that also carries the complete one in `full`."""
+
+    full: str
+
+    def __new__(cls, head: str, *parts: str):
+        self = super().__new__(cls, head + _tail(*parts))
+        self.full = head + "".join(parts)
+        return self
+
+
+def _result(
+    passed: bool, phase: str, head: str, *parts: str, returncode=None, before: str = ""
+) -> TestResult:
+    """A TestResult whose log is shortened as always; the complete output goes in full_log."""
+    res = TestResult(passed, phase, head + _tail(*parts), returncode=returncode)
+    res.full_log = before + head + "".join(parts)
+    return res
+
+
 class SolanaChain:
     name = "solana"
     bug_classes = taxonomy.CLASSES
@@ -261,31 +282,32 @@ class SolanaChain:
             try:
                 proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=timeout)
             except subprocess.TimeoutExpired as e:
-                return (
-                    None,
-                    "build_timeout",
-                    f"SSB-RUN phase=build_timeout after {timeout}s\n"
-                    + _tail(_decode(e.stdout), _decode(e.stderr)),
-                )
+                head = f"SSB-RUN phase=build_timeout after {timeout}s\n"
+                return None, "build_timeout", BuildLog(head, _decode(e.stdout), _decode(e.stderr))
             built = out_dir / so_name
             if proc.returncode != 0 or not built.exists():
-                return (
-                    None,
-                    "build_failed",
-                    "SSB-RUN phase=build_failed program\n" + _tail(proc.stdout, proc.stderr),
-                )
+                head = "SSB-RUN phase=build_failed program\n"
+                return None, "build_failed", BuildLog(head, proc.stdout, proc.stderr)
             cached.parent.mkdir(parents=True, exist_ok=True)
             part = cached.with_suffix(".part")
             shutil.copy(built, part)
             part.replace(cached)  # atomic: a half-written .so is never cached
-        return cached, "ok", f"SSB-RUN phase=build built {cached.parent.name}\n"
+        head = f"SSB-RUN phase=build built {cached.parent.name}\n"
+        log = BuildLog(head)
+        log.full = head + proc.stdout + proc.stderr
+        return cached, "ok", log
 
     def run_tests(self, pkg, test_dirs, extra_files=None, timeout=600) -> TestResult:
         pkg = Path(pkg)
         so, phase, log = self.build_program(pkg, timeout)
         if so is None:
-            return TestResult(False, phase, log)
+            res = TestResult(False, phase, str(log))
+            res.full_log = getattr(log, "full", log)
+            return res
         _, program_id = package_meta(pkg)
+        # Complete output of the steps before the last one; only the last step goes in `log`.
+        build_log = getattr(log, "full", "")
+        log = str(log)
 
         tests: dict[str, str] = {}
         for d in test_dirs:
@@ -316,34 +338,33 @@ class SolanaChain:
                     [*base, "--no-run"], cwd=work, env=env, capture_output=True, text=True, timeout=timeout
                 )
             except subprocess.TimeoutExpired as e:
-                return TestResult(
-                    False,
-                    "build_timeout",
-                    log + f"SSB-RUN phase=build_timeout tests after {timeout}s\n" + _tail(_decode(e.stderr)),
-                )
+                head = log + f"SSB-RUN phase=build_timeout tests after {timeout}s\n"
+                return _result(False, "build_timeout", head, _decode(e.stderr), before=build_log)
             if comp.returncode != 0:
-                return TestResult(
-                    False,
-                    "build_failed",
-                    log + "SSB-RUN phase=build_failed tests\n" + _tail(comp.stderr),
-                    returncode=comp.returncode,
+                head = log + "SSB-RUN phase=build_failed tests\n"
+                return _result(
+                    False, "build_failed", head, comp.stderr, returncode=comp.returncode, before=build_log
                 )
+            build_log += comp.stdout + comp.stderr
             try:
                 proc = subprocess.run(
                     base, cwd=work, env=env, capture_output=True, text=True, timeout=timeout
                 )
             except subprocess.TimeoutExpired as e:
-                return TestResult(
-                    False,
-                    "timeout",
-                    log
-                    + f"SSB-RUN phase=timeout after {timeout}s\n"
-                    + _tail(_decode(e.stdout), _decode(e.stderr)),
-                )
+                head = log + f"SSB-RUN phase=timeout after {timeout}s\n"
+                return _result(False, "timeout", head, _decode(e.stdout), _decode(e.stderr), before=build_log)
         phase = "ok" if proc.returncode == 0 else "test_failed"
-        return TestResult(
+        head = log + f"SSB-RUN phase={phase} rc={proc.returncode}\n"
+        return _result(
             proc.returncode == 0,
             phase,
-            log + f"SSB-RUN phase={phase} rc={proc.returncode}\n" + _tail(proc.stdout, proc.stderr),
+            head,
+            proc.stdout,
+            proc.stderr,
             returncode=proc.returncode,
+            before=build_log,
         )
+
+    def exploit_stage(self, test_source: str, result: TestResult) -> str | None:
+        """Label for a compiled test that failed on the vulnerable program (see stages.py)."""
+        return exploit_stage(test_source, getattr(result, "full_log", None) or result.log)

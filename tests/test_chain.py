@@ -168,3 +168,16 @@ def test_detect_prompt_lists_every_class_with_definition(chain):
 def test_detect_prompt_asks_for_subject(chain):
     assert '"subject"' in chain.prompts["detect"]["system"]
     assert '"subject": "<name>"' in chain.prompts["detect"]["answer_format"]
+
+
+@pytest.mark.toolchain
+def test_full_log_is_complete_and_short_log_unchanged(chain):
+    noise = 'for i in 0..2000 { println!("line {i}"); }'
+    test = "use case_runner::prelude::*;\n#[test]\nfn exploit() {\n    " + noise + '\n    panic!("end");\n}\n'
+    r = chain.run_tests(FIX / "vulnerable", [], {"model_exploit.rs": test})
+    assert r.phase == "test_failed"
+    head = r.log.split("rc=101\n")[0] + "rc=101\n"
+    assert len(r.log) == len(head) + 8000 and "line 0\n" not in r.log
+    assert "line 0\n" in r.full_log and r.full_log.endswith(r.log[-8000:])
+    assert "Compiling case-runner" in r.full_log  # the test build is kept too
+    assert chain.exploit_stage(test, r) == "setup"

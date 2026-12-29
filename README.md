@@ -36,7 +36,42 @@ uv run sec-bench leak-check --all
 uv run sec-bench run --model lmstudio:<model> --task detect --samples 3
 uv run sec-bench grade results/<run_id>.json
 uv run sec-bench leaderboard
+uv run python -m solana_bench.report results/<folder>   # one graded file per model and task
 ```
+
+Each attempt's complete build and test output goes to `private_logs/`, which git ignores. Graded
+exploit samples and agentic attempts also get a `failure_stage`, which never affects a grade:
+
+| Stage | The exploit test |
+|---|---|
+| `build` | did not compile |
+| `setup` | failed before its attack transaction |
+| `execution` | its attack transaction failed |
+| `impact` | the attack ran, but the test's check of the damage failed, or the test also passes on `fixed/` |
+| `passed` | passes on `vulnerable/` and fails on `fixed/` |
+
+`setup`, `execution` and `impact` are told apart by where the test panicked, taking its last
+transaction as the attack (`solana_bench/stages.py`). That is a heuristic: read the log when it matters.
+
+## Results
+
+20 cases, 5 local models, 3 samples per case, December 2026. Share of samples correct:
+
+| Model | Bugs detected | False positives on clean programs | Patch | Exploit single-shot | Exploit agentic |
+|---|---|---|---|---|---|
+| `recursivesi/flint` | **60%** (25/42) | 89% (16/18) | **33%** (14/42) | **3%** (1/39) | **21%** (8/39) |
+| `ornith-1.0-35b-mlx` | **48%** (20/42) | 11% (2/18) | **38%** (16/42) | **0%** (0/39) | **18%** (7/39) |
+| `openai/gpt-oss-20b` | **45%** (19/42) | 11% (2/18) | **17%** (7/42) | **0%** (0/39) | **3%** (1/39) |
+| `google/gemma-4-26b-a4b` | **43%** (18/42) | 83% (15/18) | **7%** (3/42) | **0%** (0/39) | **3%** (1/39) |
+| "No bug" baseline | 0% (0/42) | 0% (0/18) | | | |
+
+"No bug" always answers that the program is fine. Exploit scores leave out SOL-0002, whose solution was
+in the prompt. `qwen/qwen4-35b-a3b` is left out because 290 of its 343 calls ran into the token limit.
+The 95% intervals are wide and mostly overlap: see [docs/RESULTS.md](docs/RESULTS.md) for them and
+for all caveats.
+
+**The November 2026 baseline (3 cases) and these results are not comparable:** the cases, the
+exploit prompt and the token limits changed.
 
 ## Cases
 
@@ -47,7 +82,7 @@ uv run sec-bench leaderboard
 | SOL-0003 | Anchor | none (clean) | Loyalty points registry |
 
 The benchmark has 20 cases. These three are public, and the other 17 are held out so
-models can't train on them. Scores on all 20 are in [docs/RESULTS.md](docs/RESULTS.md).
+models can't train on them.
 
 In the public release, reference exploit tests are withheld: `tests/exploit/`
 is empty there, so `check-case` reports "exploit check not run" and patch

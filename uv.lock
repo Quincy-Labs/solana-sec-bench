@@ -719,8 +719,8 @@ wheels = [
 
 [[package]]
 name = "sec-bench-core"
-version = "0.3.1"
-source = { git = "https://github.com/Quincy-Labs/sec-bench-core?rev=v0.3.1#2b5c1d39277f6b7a5608e2c299cbdd86a996376a" }
+version = "0.4.0"
+source = { git = "https://github.com/Quincy-Labs/sec-bench-core?rev=v0.4.0#7eab8291121d80067622f0a2fd952dec4ddf9734" }
 dependencies = [
     { name = "anthropic" },
     { name = "openai" },
@@ -752,7 +752,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "sec-bench-core", git = "https://github.com/Quincy-Labs/sec-bench-core?rev=v0.3.1" }]
+requires-dist = [{ name = "sec-bench-core", git = "https://github.com/Quincy-Labs/sec-bench-core?rev=v0.4.0" }]
 
 [package.metadata.requires-dev]
 dev = [
